@@ -1409,8 +1409,8 @@ end
 local toastHolder = Instance.new("Frame")
 toastHolder.Name = "Toasts"
 toastHolder.AnchorPoint = Vector2.new(1, 1)
-toastHolder.Position = UDim2.new(1, -18, 1, -18)
-toastHolder.Size = UDim2.fromOffset(310, 400)
+toastHolder.Position = UDim2.new(1, -16, 1, -16)
+toastHolder.Size = UDim2.fromOffset(280, 220)
 toastHolder.BackgroundTransparency = 1
 toastHolder.ZIndex = 60
 toastHolder.Parent = screenGui
@@ -1420,20 +1420,20 @@ local toastLayout = Instance.new("UIListLayout")
 toastLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
 toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 toastLayout.SortOrder = Enum.SortOrder.LayoutOrder
-toastLayout.Padding = UDim.new(0, 8)
+toastLayout.Padding = UDim.new(0, 6)
 toastLayout.Parent = toastHolder
 
 function UI:Notify(opts: { Title: string?, Text: string?, Content: string?, Duration: number? })
     opts = opts or {}
     local titleStr = tostring(opts.Title or "INKOS")
     local bodyStr = tostring(opts.Text or opts.Content or "")
-    local duration = math.clamp(tonumber(opts.Duration) or 3.5, 1, 15)
+    local duration = math.clamp(tonumber(opts.Duration) or 2.8, 1, 10)
 
     local card = Instance.new("Frame")
     card.Size = UDim2.new(1, 0, 0, 0)
     card.AutomaticSize = Enum.AutomaticSize.Y
     card.BackgroundColor3 = PALETTE.HeaderBg
-    card.BackgroundTransparency = 0.04
+    card.BackgroundTransparency = 0.06
     card.BorderSizePixel = 0
     card.ZIndex = 61
     card.Parent = toastHolder
@@ -1449,8 +1449,8 @@ function UI:Notify(opts: { Title: string?, Text: string?, Content: string?, Dura
     cStroke.Parent = card
 
     local bar = Instance.new("Frame")
-    bar.Size = UDim2.new(0, 3, 1, -12)
-    bar.Position = UDim2.fromOffset(6, 6)
+    bar.Size = UDim2.fromOffset(3, 28)
+    bar.Position = UDim2.fromOffset(7, 8)
     bar.BackgroundColor3 = currentTheme.C1
     bar.BorderSizePixel = 0
     bar.ZIndex = 62
@@ -1459,29 +1459,37 @@ function UI:Notify(opts: { Title: string?, Text: string?, Content: string?, Dura
     barCorner.CornerRadius = UDim.new(1, 0)
     barCorner.Parent = bar
 
+    local textBox = Instance.new("Frame")
+    textBox.Name = "ToastText"
+    textBox.Size = UDim2.new(1, 0, 0, 0)
+    textBox.AutomaticSize = Enum.AutomaticSize.Y
+    textBox.BackgroundTransparency = 1
+    textBox.ZIndex = 62
+    textBox.Parent = card
+
     local pad = Instance.new("UIPadding")
     pad.PaddingLeft = UDim.new(0, 16)
-    pad.PaddingRight = UDim.new(0, 12)
-    pad.PaddingTop = UDim.new(0, 9)
-    pad.PaddingBottom = UDim.new(0, 9)
-    pad.Parent = card
+    pad.PaddingRight = UDim.new(0, 10)
+    pad.PaddingTop = UDim.new(0, 7)
+    pad.PaddingBottom = UDim.new(0, 7)
+    pad.Parent = textBox
 
     local stack = Instance.new("UIListLayout")
     stack.SortOrder = Enum.SortOrder.LayoutOrder
     stack.Padding = UDim.new(0, 2)
-    stack.Parent = card
+    stack.Parent = textBox
 
     local tLbl = Instance.new("TextLabel")
     tLbl.LayoutOrder = 1
-    tLbl.Size = UDim2.new(1, 0, 0, 18)
+    tLbl.Size = UDim2.new(1, 0, 0, 16)
     tLbl.BackgroundTransparency = 1
     tLbl.Text = titleStr
-    tLbl.TextSize = 13
+    tLbl.TextSize = 12
     tLbl.TextColor3 = PALETTE.TextPrimary
     tLbl.TextXAlignment = Enum.TextXAlignment.Left
     tLbl.TextTruncate = Enum.TextTruncate.AtEnd
     tLbl.ZIndex = 62
-    tLbl.Parent = card
+    tLbl.Parent = textBox
     applySarabun(tLbl, Enum.FontWeight.Bold)
 
     local bLbl = Instance.new("TextLabel")
@@ -1491,11 +1499,11 @@ function UI:Notify(opts: { Title: string?, Text: string?, Content: string?, Dura
     bLbl.BackgroundTransparency = 1
     bLbl.TextWrapped = true
     bLbl.Text = bodyStr
-    bLbl.TextSize = 12
+    bLbl.TextSize = 11
     bLbl.TextColor3 = PALETTE.TextSecondary
     bLbl.TextXAlignment = Enum.TextXAlignment.Left
     bLbl.ZIndex = 62
-    bLbl.Parent = card
+    bLbl.Parent = textBox
     applySarabun(bLbl, Enum.FontWeight.Regular)
 
     task.delay(duration, function()
@@ -3111,14 +3119,11 @@ end
 -- Show / Hide & Global Input Toggle (RightAlt always supported even in UI/chat)
 -- ------------------------------------------------------------------------------
 function UI:Toggle(targetState: boolean?)
-    local nextVisible = (targetState ~= nil) and (targetState == true) or not UI.Visible
-    if nextVisible == UI.Visible then
-        return
-    end
+    local nextVisible = if targetState ~= nil then targetState == true else not UI.Visible
     UI.Visible = nextVisible
     closeActivePopup()
     if UI.Visible then
-        updateViewportScaling()
+        pcall(updateViewportScaling)
         container.Visible = true
         if UI.Frost > 0 then
             blurEffect.Size = UI.Frost
