@@ -221,6 +221,17 @@ local SAVE_PATH = SAVE_FOLDER .. "/settings.json"
 local LOGO_URL = "https://raw.githubusercontent.com/snibzyz/inkos-hub-lib/main/inkos-mark-white.png"
 local LOGO_LOCAL_PATH = SAVE_FOLDER .. "/inkos-mark-white-v4.png"
 
+local function ensureFolder(path: string)
+    if not makefolderFn then
+        return
+    end
+    pcall(function()
+        if not (isfolderFn and isfolderFn(path)) then
+            makefolderFn(path)
+        end
+    end)
+end
+
 local cachedLogoUri: string? = nil
 local logoLoading = false
 local logoCallbacks: { (string) -> () } = {}
@@ -257,17 +268,6 @@ local function requestINKOSLogoUri(cb: (string) -> ())
         end
         table.clear(logoCallbacks)
         logoLoading = false
-    end)
-end
-
-local function ensureFolder(path: string)
-    if not makefolderFn then
-        return
-    end
-    pcall(function()
-        if not (isfolderFn and isfolderFn(path)) then
-            makefolderFn(path)
-        end
     end)
 end
 
