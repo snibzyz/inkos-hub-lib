@@ -1,9 +1,19 @@
-# inkos-hub-lib
+# INKOS UI Library (`inkos-hub-lib`)
 
-Public UI library host for **INKOS Hub** (\Prism UI\).
+Shared UI library for [INKOS Hub](https://github.com/snibzyz/inkos-hub), themed in Obsidian Charcoal / Grey / White / INKREALM Tangerine Orange (`#FA680B`) with native `Sarabun` typography.
 
-## Usage (Roblox Executor)
+## Usage
 
-``lua
-local UI = loadstring(game:HttpGet("https://raw.githubusercontent.com/snibzyz/inkos-hub-lib/main/prism.luau"))()
-``
+```lua
+local UI = loadstring(game:HttpGet("https://raw.githubusercontent.com/snibzyz/inkos-hub-lib/main/prism.lua"))()
+UI:SetTitle("INKOS | Game Name")
+local tab = UI:Tab("Main")
+local sec = tab:Section("Automation")
+sec:Toggle({ Name = "Auto Farm", Default = true, Callback = function(v) end })
+UI:AddSettingsTab()
+UI:Toggle(true)
+```
+
+## Assets
+- `prism.lua` — Complete standalone UI library (`INKOSPrism`, `RightAlt` toggle, floating `INK` orb, Sarabun font, Search, Config Manager, ColorPicker, Multi-Dropdown, inline Keybind toggles).
+- `inkos-logo.png` — Official INKOS emblem mark.
