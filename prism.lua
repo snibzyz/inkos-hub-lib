@@ -3136,7 +3136,7 @@ end
 
 mainMaid:GiveTask(UserInputService.InputBegan:Connect(function(input, gameProcessed)
     local tk = UI.ToggleKey
-    if not tk or input.KeyCode ~= tk then
+    if not tk or input.KeyCode == Enum.KeyCode.Unknown or input.KeyCode ~= tk then
         return
     end
     local isAltKey = (tk == Enum.KeyCode.RightAlt or tk == Enum.KeyCode.LeftAlt)
