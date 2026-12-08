@@ -219,7 +219,46 @@ mainMaid:GiveTask(blurEffect)
 local SAVE_FOLDER = "INKOSPrism"
 local SAVE_PATH = SAVE_FOLDER .. "/settings.json"
 local LOGO_URL = "https://raw.githubusercontent.com/snibzyz/inkos-hub-lib/main/inkos-mark-white.png"
-local LOGO_LOCAL_PATH = SAVE_FOLDER .. "/inkos-mark-white-v3.png"
+local LOGO_LOCAL_PATH = SAVE_FOLDER .. "/inkos-mark-white-v4.png"
+
+local cachedLogoUri: string? = nil
+local logoLoading = false
+local logoCallbacks: { (string) -> () } = {}
+
+local function requestINKOSLogoUri(cb: (string) -> ())
+    if cachedLogoUri and cachedLogoUri ~= "" then
+        pcall(cb, cachedLogoUri)
+        return
+    end
+    table.insert(logoCallbacks, cb)
+    if logoLoading or not (getcustomassetFn and writefileFn and isfileFn) then
+        return
+    end
+    logoLoading = true
+    task.spawn(function()
+        local ok, assetUri = pcall(function()
+            ensureFolder(SAVE_FOLDER)
+            if not isfileFn(LOGO_LOCAL_PATH) then
+                local rawBytes = game:HttpGet(LOGO_URL)
+                if type(rawBytes) == "string" and #rawBytes > 128 then
+                    writefileFn(LOGO_LOCAL_PATH, rawBytes)
+                end
+            end
+            if isfileFn(LOGO_LOCAL_PATH) then
+                return getcustomassetFn(LOGO_LOCAL_PATH)
+            end
+            return nil
+        end)
+        if ok and type(assetUri) == "string" and assetUri ~= "" then
+            cachedLogoUri = assetUri
+            for _, callback in ipairs(logoCallbacks) do
+                pcall(callback, assetUri)
+            end
+        end
+        table.clear(logoCallbacks)
+        logoLoading = false
+    end)
+end
 
 local function ensureFolder(path: string)
     if not makefolderFn then
@@ -318,17 +357,18 @@ local UI: { [string]: any } = {
     _configOrder = {},
 }
 
-local userScaleMultiplier = math.clamp(tonumber(saved.UserScale) or 1.0, 0.45, 1.50)
+local userScaleMultiplier = math.clamp(tonumber(saved.UserScale) or 1.0, 0.50, 1.75)
 local currentTheme = Themes[UI.CurrentThemeName]
 local currentColorSequence = buildColorSequence(currentTheme)
 
-local BASE_WIDTH = IS_TOUCH and 640 or 720
-local BASE_HEIGHT = IS_TOUCH and 460 or 490
-local MIN_WIDTH = 520
-local MIN_HEIGHT = 360
+local BASE_WIDTH = IS_TOUCH and 680 or 800
+local BASE_HEIGHT = IS_TOUCH and 480 or 540
+local MIN_WIDTH = 560
+local MIN_HEIGHT = 380
+local useCustomSize = tonumber(saved.WinSizeVer) == 2
 local currentWinSize = Vector2.new(
-    math.max(MIN_WIDTH, tonumber(saved.WinW) or BASE_WIDTH),
-    math.max(MIN_HEIGHT, tonumber(saved.WinH) or BASE_HEIGHT)
+    math.max(MIN_WIDTH, (useCustomSize and tonumber(saved.WinW)) or BASE_WIDTH),
+    math.max(MIN_HEIGHT, (useCustomSize and tonumber(saved.WinH)) or BASE_HEIGHT)
 )
 local containerPos = Vector2.new(tonumber(saved.PosX) or 0, tonumber(saved.PosY) or 0)
 local orbPos = Vector2.new(tonumber(saved.OrbX) or 74, tonumber(saved.OrbY) or 190)
@@ -350,6 +390,7 @@ local function saveSettings()
                 Parallax = UI.Parallax,
                 ToggleKey = UI.ToggleKey.Name,
                 UserScale = userScaleMultiplier,
+                WinSizeVer = 2,
                 WinW = currentWinSize.X,
                 WinH = currentWinSize.Y,
                 PosX = containerPos.X,
@@ -452,16 +493,18 @@ end
 
 local function computeEffectiveScale(): number
     local vp = getViewportSize()
-    local fitScale = math.min((vp.X * 0.94) / currentWinSize.X, (vp.Y * 0.92) / currentWinSize.Y)
-    local autoScale = math.min(1, fitScale)
+    local maxScale = math.min(1.75, math.max(0.50, (vp.X * 0.96) / currentWinSize.X), math.max(0.50, (vp.Y * 0.94) / currentWinSize.Y))
+    local autoScale = math.min(1, maxScale)
     if IS_TOUCH then
         autoScale = math.max(0.75, autoScale)
     end
-    return math.clamp(autoScale * userScaleMultiplier, 0.40, 1.50)
+    return math.clamp(autoScale * userScaleMultiplier, 0.45, maxScale)
 end
 
 local isMinimized = false
 local lastOpenHeight = currentWinSize.Y
+local scaleBadgeLbl: TextButton? = nil
+local settingsScaleSlider: any = nil
 
 local function placeContainer(offsetVec: Vector2)
     local vp = getViewportSize()
@@ -481,11 +524,17 @@ local function updateViewportScaling()
     local eff = computeEffectiveScale()
     uiScaleObj.Scale = eff
     placeContainer(containerPos)
+    if scaleBadgeLbl and scaleBadgeLbl.Parent then
+        scaleBadgeLbl.Text = string.format("%d%%", math.floor(userScaleMultiplier * 100 + 0.5))
+    end
 end
 
 function UI:SetScale(multiplier: number)
-    userScaleMultiplier = math.clamp(tonumber(multiplier) or 1.0, 0.40, 1.50)
+    userScaleMultiplier = math.clamp(tonumber(multiplier) or 1.0, 0.50, 1.75)
     updateViewportScaling()
+    if settingsScaleSlider and type(settingsScaleSlider.Set) == "function" then
+        settingsScaleSlider:Set(math.floor(userScaleMultiplier * 100 + 0.5), true)
+    end
     saveSettings()
 end
 
@@ -586,13 +635,13 @@ local function makeINKOSLogoMark(parent: Instance, size: UDim2, pos: UDim2): Fra
     vecGroup.ZIndex = 16
     vecGroup.Parent = badge
 
-    -- Squid upper crest flare (silver-white hood matching INKREALM squid icon)
+    -- Squid upper crest flare (White INKREALM vector fallback)
     local tipCurl = Instance.new("Frame")
     tipCurl.Size = UDim2.fromOffset(7, 7)
     tipCurl.AnchorPoint = Vector2.new(0.5, 0.5)
     tipCurl.Position = UDim2.new(0.46, 0, 0.24, 0)
     tipCurl.Rotation = -22
-    tipCurl.BackgroundColor3 = Color3.fromRGB(234, 236, 240)
+    tipCurl.BackgroundColor3 = Color3.fromRGB(244, 244, 246)
     tipCurl.BorderSizePixel = 0
     tipCurl.ZIndex = 16
     tipCurl.Parent = vecGroup
@@ -604,7 +653,7 @@ local function makeINKOSLogoMark(parent: Instance, size: UDim2, pos: UDim2): Fra
     hoodDome.Size = UDim2.fromOffset(17, 14)
     hoodDome.AnchorPoint = Vector2.new(0.5, 0.5)
     hoodDome.Position = UDim2.new(0.5, 0, 0.44, 0)
-    hoodDome.BackgroundColor3 = Color3.fromRGB(224, 226, 232)
+    hoodDome.BackgroundColor3 = Color3.fromRGB(236, 238, 242)
     hoodDome.BorderSizePixel = 0
     hoodDome.ZIndex = 17
     hoodDome.Parent = vecGroup
@@ -613,19 +662,21 @@ local function makeINKOSLogoMark(parent: Instance, size: UDim2, pos: UDim2): Fra
     hdCorner.Parent = hoodDome
 
     -- Twin outward-curling tentacle wings
+    local wingsList = {}
     for _, sideOffset in ipairs({ -8, 8 }) do
         local wing = Instance.new("Frame")
         wing.Size = UDim2.fromOffset(8, 9)
         wing.AnchorPoint = Vector2.new(0.5, 0.5)
         wing.Position = UDim2.new(0.5, sideOffset, 0.72, 0)
         wing.Rotation = sideOffset < 0 and -25 or 25
-        wing.BackgroundColor3 = Color3.fromRGB(194, 198, 206)
+        wing.BackgroundColor3 = Color3.fromRGB(214, 216, 222)
         wing.BorderSizePixel = 0
         wing.ZIndex = 16
         wing.Parent = vecGroup
         local wCorner = Instance.new("UICorner")
         wCorner.CornerRadius = UDim.new(1, 0)
         wCorner.Parent = wing
+        table.insert(wingsList, wing)
     end
 
     -- Dark hooded face cavity
@@ -672,65 +723,42 @@ local function makeINKOSLogoMark(parent: Instance, size: UDim2, pos: UDim2): Fra
         eyeRight.BackgroundColor3 = theme.C1
     end)
 
-    -- Async HD transparent PNG emblem upgrade when executor supports getcustomasset
-    if getcustomassetFn and writefileFn and isfileFn then
-        local logoImg = Instance.new("ImageLabel")
-        logoImg.Name = "INKOSPngLogo"
-        logoImg.AnchorPoint = Vector2.new(0.5, 0.5)
-        logoImg.Position = UDim2.new(0.5, 0, 0.5, 0)
-        logoImg.Size = UDim2.new(0.82, 0, 0.82, 0)
-        logoImg.BackgroundTransparency = 1
-        logoImg.ScaleType = Enum.ScaleType.Fit
-        pcall(function()
-            logoImg.ResampleMode = Enum.ResamplerMode.Default
-        end)
-        logoImg.ImageColor3 = Color3.fromRGB(242, 244, 248)
-        logoImg.Image = ""
-        logoImg.Visible = false
-        logoImg.ZIndex = 20
-        logoImg.Parent = badge
+    -- Async HD transparent White PNG emblem upgrade
+    local logoImg = Instance.new("ImageLabel")
+    logoImg.Name = "INKOSPngLogo"
+    logoImg.AnchorPoint = Vector2.new(0.5, 0.5)
+    logoImg.Position = UDim2.new(0.5, 0, 0.5, 0)
+    logoImg.Size = UDim2.new(0.84, 0, 0.84, 0)
+    logoImg.BackgroundTransparency = 1
+    logoImg.ScaleType = Enum.ScaleType.Fit
+    pcall(function()
+        logoImg.ResampleMode = Enum.ResamplerMode.Default
+    end)
+    logoImg.ImageColor3 = PALETTE.White
+    logoImg.Image = ""
+    logoImg.Visible = false
+    logoImg.ZIndex = 20
+    logoImg.Parent = badge
 
-        local markGrad = Instance.new("UIGradient")
-        markGrad.Rotation = 90
-        markGrad.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(186, 190, 198)),
-        })
-        markGrad.Parent = logoImg
-
-        task.spawn(function()
-            local ok, assetUri = pcall(function()
-                ensureFolder(SAVE_FOLDER)
-                if not isfileFn(LOGO_LOCAL_PATH) then
-                    local rawBytes = game:HttpGet(LOGO_URL)
-                    if type(rawBytes) == "string" and #rawBytes > 128 then
-                        writefileFn(LOGO_LOCAL_PATH, rawBytes)
-                    end
-                end
-                if isfileFn(LOGO_LOCAL_PATH) then
-                    return getcustomassetFn(LOGO_LOCAL_PATH)
-                end
-                return nil
-            end)
-            if ok and type(assetUri) == "string" and assetUri ~= "" and logoImg.Parent then
-                logoImg.Image = assetUri
-                logoImg.Visible = true
-                vecGroup.Visible = false
-            end
-        end)
-    end
+    requestINKOSLogoUri(function(assetUri)
+        if logoImg.Parent then
+            logoImg.Image = assetUri
+            logoImg.Visible = true
+            vecGroup.Visible = false
+        end
+    end)
 
     return badge
 end
 
 makeINKOSLogoMark(headerBar, UDim2.fromOffset(30, 30), UDim2.new(0, 11, 0.5, 0))
 
--- Right-aligned header controls (Search, FPS, Ping, Minimize, Close)
+-- Right-aligned header controls (Search, FPS, Ping, Scale -, %, +, Minimize, Close)
 local headerRight = Instance.new("Frame")
 headerRight.Name = "HeaderRight"
 headerRight.AnchorPoint = Vector2.new(1, 0.5)
 headerRight.Position = UDim2.new(1, -10, 0.5, 0)
-headerRight.Size = UDim2.fromOffset(338, 30)
+headerRight.Size = UDim2.fromOffset(412, 30)
 headerRight.BackgroundTransparency = 1
 headerRight.ZIndex = 15
 headerRight.Parent = headerBar
@@ -740,7 +768,7 @@ hrLayout.FillDirection = Enum.FillDirection.Horizontal
 hrLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 hrLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 hrLayout.SortOrder = Enum.SortOrder.LayoutOrder
-hrLayout.Padding = UDim.new(0, 6)
+hrLayout.Padding = UDim.new(0, 5)
 hrLayout.Parent = headerRight
 
 -- Title Label (auto truncated so it NEVER overlaps Search/FPS/Ping)
@@ -748,7 +776,7 @@ local titleLabel = Instance.new("TextLabel")
 titleLabel.Name = "Title"
 titleLabel.AnchorPoint = Vector2.new(0, 0.5)
 titleLabel.Position = UDim2.new(0, 50, 0.5, 0)
-titleLabel.Size = UDim2.new(1, -398, 0, 26)
+titleLabel.Size = UDim2.new(1, -470, 0, 26)
 titleLabel.BackgroundTransparency = 1
 titleLabel.Text = CONFIG.Title
 titleLabel.TextSize = 16
@@ -778,7 +806,7 @@ end)
 local searchWrap = Instance.new("Frame")
 searchWrap.Name = "SearchWrap"
 searchWrap.LayoutOrder = 1
-searchWrap.Size = UDim2.fromOffset(IS_TOUCH and 100 or 136, 26)
+searchWrap.Size = UDim2.fromOffset(IS_TOUCH and 94 or 126, 26)
 searchWrap.BackgroundColor3 = PALETTE.InputBg
 searchWrap.BorderSizePixel = 0
 searchWrap.ZIndex = 16
@@ -843,16 +871,16 @@ local function makeMetricChip(name: string, text: string, order: number, width: 
     return chip
 end
 
-local fpsChip = makeMetricChip("FpsChip", "60 FPS", 2, 56)
-local pingChip = makeMetricChip("PingChip", "0 ms", 3, 56)
+local fpsChip = makeMetricChip("FpsChip", "60 FPS", 2, 52)
+local pingChip = makeMetricChip("PingChip", "0 ms", 3, 48)
 
-local function makeHeaderBtn(text: string, order: number): TextButton
+local function makeHeaderBtn(text: string, order: number, width: number?): TextButton
     local btn = Instance.new("TextButton")
     btn.LayoutOrder = order
-    btn.Size = UDim2.fromOffset(24, 24)
+    btn.Size = UDim2.fromOffset(width or 24, 24)
     btn.BackgroundColor3 = PALETTE.ControlBg
     btn.Text = text
-    btn.TextSize = 13
+    btn.TextSize = 12
     btn.TextColor3 = PALETTE.TextSecondary
     btn.AutoButtonColor = false
     btn.ZIndex = 16
@@ -881,8 +909,25 @@ local function makeHeaderBtn(text: string, order: number): TextButton
     return btn
 end
 
-local minBtn = makeHeaderBtn("-", 4)
-local closeBtn = makeHeaderBtn("X", 5)
+local scaleDownBtn = makeHeaderBtn("-", 4, 22)
+local scaleResetBtn = makeHeaderBtn(string.format("%d%%", math.floor(userScaleMultiplier * 100 + 0.5)), 5, 38)
+scaleBadgeLbl = scaleResetBtn
+local scaleUpBtn = makeHeaderBtn("+", 6, 22)
+local minBtn = makeHeaderBtn("_", 7, 24)
+local closeBtn = makeHeaderBtn("X", 8, 24)
+
+mainMaid:GiveTask(scaleDownBtn.MouseButton1Click:Connect(function()
+    UI:SetScale(userScaleMultiplier - 0.10)
+    UI:SetStatus(string.format("UI Scale: %d%%", math.floor(userScaleMultiplier * 100 + 0.5)))
+end))
+mainMaid:GiveTask(scaleResetBtn.MouseButton1Click:Connect(function()
+    UI:SetScale(1.0)
+    UI:SetStatus("UI Scale reset to 100%")
+end))
+mainMaid:GiveTask(scaleUpBtn.MouseButton1Click:Connect(function()
+    UI:SetScale(userScaleMultiplier + 0.10)
+    UI:SetStatus(string.format("UI Scale: %d%%", math.floor(userScaleMultiplier * 100 + 0.5)))
+end))
 
 -- ------------------------------------------------------------------------------
 -- Header Dragging (Mouse & Touch)
@@ -1158,14 +1203,14 @@ function UI:Minimize(state: boolean?)
         TweenService:Create(container, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
             Size = UDim2.fromOffset(currentWinSize.X, 46),
         }):Play()
-        minBtn.Text = "+"
+        minBtn.Text = "^"
     else
         TweenService:Create(container, TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
             Size = UDim2.fromOffset(currentWinSize.X, lastOpenHeight),
         }):Play()
         bodyRoot.Visible = true
         headerDivider.Visible = true
-        minBtn.Text = "-"
+        minBtn.Text = "_"
     end
 end
 
@@ -1255,7 +1300,7 @@ orbFace.Name = "InkLabel"
 orbFace.Size = UDim2.new(1, 0, 1, 0)
 orbFace.BackgroundTransparency = 1
 orbFace.Text = "INK"
-orbFace.TextSize = 19
+orbFace.TextSize = 18
 orbFace.TextColor3 = PALETTE.White
 orbFace.ZIndex = 42
 orbFace.Parent = orb
@@ -1276,6 +1321,31 @@ orbDot.Parent = orb
 local odCorner = Instance.new("UICorner")
 odCorner.CornerRadius = UDim.new(1, 0)
 odCorner.Parent = orbDot
+
+local orbLogo = Instance.new("ImageLabel")
+orbLogo.Name = "OrbLogo"
+orbLogo.AnchorPoint = Vector2.new(0.5, 0.5)
+orbLogo.Position = UDim2.new(0.5, 0, 0.5, 0)
+orbLogo.Size = UDim2.fromOffset(38, 38)
+orbLogo.BackgroundTransparency = 1
+orbLogo.ScaleType = Enum.ScaleType.Fit
+pcall(function()
+    orbLogo.ResampleMode = Enum.ResamplerMode.Default
+end)
+orbLogo.ImageColor3 = PALETTE.White
+orbLogo.Image = ""
+orbLogo.Visible = false
+orbLogo.ZIndex = 43
+orbLogo.Parent = orb
+
+requestINKOSLogoUri(function(assetUri)
+    if orbLogo.Parent then
+        orbLogo.Image = assetUri
+        orbLogo.Visible = true
+        orbFace.Visible = false
+        orbDot.Visible = false
+    end
+end)
 
 RegisterAccent(function(theme, seq)
     orbRings[1].Stroke.Color = theme.C1
@@ -3159,10 +3229,10 @@ function UI:AddSettingsTab(opts: { ConfigFolder: string? }?)
             UI:SetStatus("Theme updated: " .. tostring(themeName))
         end,
     })
-    menuSec:Slider({
+    settingsScaleSlider = menuSec:Slider({
         Name = "UI Scale",
         Min = 50,
-        Max = 140,
+        Max = 175,
         Step = 5,
         Default = math.floor(userScaleMultiplier * 100 + 0.5),
         Suffix = "%",

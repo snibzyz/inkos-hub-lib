@@ -15,5 +15,5 @@ UI:Toggle(true)
 ```
 
 ## Assets
-- `prism.lua` — Complete standalone UI library (`INKOSPrism`, `RightAlt` toggle, floating `INK` orb, Sarabun font, Search, Config Manager, ColorPicker, Multi-Dropdown, inline Keybind toggles).
-- `inkos-logo.png` — Official INKOS emblem mark.
+- `prism.lua` — Complete standalone UI library (`INKOSPrism`, `RightAlt` toggle, floating logo sticky button, Sarabun font, Search, Config Manager, ColorPicker, Multi-Dropdown, inline Keybind toggles).
+- `inkos-mark-white.png` — Official clean white INKOS Squid emblem (used in header & floating sticky button).
