@@ -218,8 +218,8 @@ mainMaid:GiveTask(blurEffect)
 -- ------------------------------------------------------------------------------
 local SAVE_FOLDER = "INKOSPrism"
 local SAVE_PATH = SAVE_FOLDER .. "/settings.json"
-local LOGO_URL = "https://raw.githubusercontent.com/snibzyz/inkos-hub-lib/main/inkos-logo.png"
-local LOGO_LOCAL_PATH = SAVE_FOLDER .. "/inkos-logo.png"
+local LOGO_URL = "https://raw.githubusercontent.com/snibzyz/inkos-hub-lib/main/inkos-mark-white.png"
+local LOGO_LOCAL_PATH = SAVE_FOLDER .. "/inkos-mark-white-v3.png"
 
 local function ensureFolder(path: string)
     if not makefolderFn then
@@ -672,20 +672,31 @@ local function makeINKOSLogoMark(parent: Instance, size: UDim2, pos: UDim2): Fra
         eyeRight.BackgroundColor3 = theme.C1
     end)
 
-    -- Async optional HD PNG upgrade when executor supports getcustomasset
+    -- Async HD transparent PNG emblem upgrade when executor supports getcustomasset
     if getcustomassetFn and writefileFn and isfileFn then
         local logoImg = Instance.new("ImageLabel")
         logoImg.Name = "INKOSPngLogo"
-        logoImg.Size = UDim2.new(1, 0, 1, 0)
+        logoImg.AnchorPoint = Vector2.new(0.5, 0.5)
+        logoImg.Position = UDim2.new(0.5, 0, 0.5, 0)
+        logoImg.Size = UDim2.new(0.82, 0, 0.82, 0)
         logoImg.BackgroundTransparency = 1
+        logoImg.ScaleType = Enum.ScaleType.Fit
+        pcall(function()
+            logoImg.ResampleMode = Enum.ResamplerMode.Default
+        end)
+        logoImg.ImageColor3 = Color3.fromRGB(242, 244, 248)
         logoImg.Image = ""
         logoImg.Visible = false
         logoImg.ZIndex = 20
         logoImg.Parent = badge
 
-        local imgCorner = Instance.new("UICorner")
-        imgCorner.CornerRadius = UDim.new(0, 8)
-        imgCorner.Parent = logoImg
+        local markGrad = Instance.new("UIGradient")
+        markGrad.Rotation = 90
+        markGrad.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(186, 190, 198)),
+        })
+        markGrad.Parent = logoImg
 
         task.spawn(function()
             local ok, assetUri = pcall(function()
@@ -712,7 +723,7 @@ local function makeINKOSLogoMark(parent: Instance, size: UDim2, pos: UDim2): Fra
     return badge
 end
 
-makeINKOSLogoMark(headerBar, UDim2.fromOffset(28, 28), UDim2.new(0, 12, 0.5, 0))
+makeINKOSLogoMark(headerBar, UDim2.fromOffset(30, 30), UDim2.new(0, 11, 0.5, 0))
 
 -- Right-aligned header controls (Search, FPS, Ping, Minimize, Close)
 local headerRight = Instance.new("Frame")
@@ -736,8 +747,8 @@ hrLayout.Parent = headerRight
 local titleLabel = Instance.new("TextLabel")
 titleLabel.Name = "Title"
 titleLabel.AnchorPoint = Vector2.new(0, 0.5)
-titleLabel.Position = UDim2.new(0, 48, 0.5, 0)
-titleLabel.Size = UDim2.new(1, -396, 0, 26)
+titleLabel.Position = UDim2.new(0, 50, 0.5, 0)
+titleLabel.Size = UDim2.new(1, -398, 0, 26)
 titleLabel.BackgroundTransparency = 1
 titleLabel.Text = CONFIG.Title
 titleLabel.TextSize = 16
