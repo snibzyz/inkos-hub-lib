@@ -357,14 +357,33 @@ local UI: { [string]: any } = {
     _configOrder = {},
 }
 
-local userScaleMultiplier = math.clamp(tonumber(saved.UserScale) or 1.0, 0.50, 1.75)
-local currentTheme = Themes[UI.CurrentThemeName]
-local currentColorSequence = buildColorSequence(currentTheme)
-
 local BASE_WIDTH = IS_TOUCH and 680 or 800
 local BASE_HEIGHT = IS_TOUCH and 480 or 540
 local MIN_WIDTH = 560
 local MIN_HEIGHT = 380
+
+local function getViewportSize(): Vector2
+    camera = workspace.CurrentCamera
+    if camera then
+        return camera.ViewportSize
+    end
+    return Vector2.new(1280, 720)
+end
+
+local function computeRecommendedScale(vp: Vector2): number
+    if IS_TOUCH then
+        return 1.0
+    end
+    local raw = math.min((vp.X * 0.48) / BASE_WIDTH, (vp.Y * 0.60) / BASE_HEIGHT)
+    return math.clamp(math.floor(raw * 20 + 0.5) / 20, 0.85, 1.50)
+end
+
+local hasSavedScale = tonumber(saved.ScaleVer) == 3 and tonumber(saved.UserScale) ~= nil
+local initialScale = hasSavedScale and tonumber(saved.UserScale) or computeRecommendedScale(getViewportSize())
+local userScaleMultiplier = math.clamp(initialScale :: number, 0.50, 1.75)
+local currentTheme = Themes[UI.CurrentThemeName]
+local currentColorSequence = buildColorSequence(currentTheme)
+
 local useCustomSize = tonumber(saved.WinSizeVer) == 2
 local currentWinSize = Vector2.new(
     math.max(MIN_WIDTH, (useCustomSize and tonumber(saved.WinW)) or BASE_WIDTH),
@@ -390,6 +409,7 @@ local function saveSettings()
                 Parallax = UI.Parallax,
                 ToggleKey = UI.ToggleKey.Name,
                 UserScale = userScaleMultiplier,
+                ScaleVer = 3,
                 WinSizeVer = 2,
                 WinW = currentWinSize.X,
                 WinH = currentWinSize.Y,
@@ -483,22 +503,10 @@ local uiScaleObj = Instance.new("UIScale")
 uiScaleObj.Scale = 1
 uiScaleObj.Parent = container
 
-local function getViewportSize(): Vector2
-    camera = workspace.CurrentCamera
-    if camera then
-        return camera.ViewportSize
-    end
-    return Vector2.new(1280, 720)
-end
-
 local function computeEffectiveScale(): number
     local vp = getViewportSize()
-    local maxScale = math.min(1.75, math.max(0.50, (vp.X * 0.96) / currentWinSize.X), math.max(0.50, (vp.Y * 0.94) / currentWinSize.Y))
-    local autoScale = math.min(1, maxScale)
-    if IS_TOUCH then
-        autoScale = math.max(0.75, autoScale)
-    end
-    return math.clamp(autoScale * userScaleMultiplier, 0.45, maxScale)
+    local screenCap = math.min(1.75, (vp.X * 0.96) / currentWinSize.X, (vp.Y * 0.94) / currentWinSize.Y)
+    return math.clamp(userScaleMultiplier, 0.45, math.max(0.50, screenCap))
 end
 
 local isMinimized = false
@@ -604,29 +612,11 @@ local function makeINKOSLogoMark(parent: Instance, size: UDim2, pos: UDim2): Fra
     badge.Size = size
     badge.Position = pos
     badge.AnchorPoint = Vector2.new(0, 0.5)
-    badge.BackgroundColor3 = Color3.fromRGB(28, 28, 32)
+    badge.BackgroundTransparency = 1
     badge.BorderSizePixel = 0
-    badge.ClipsDescendants = true
+    badge.ClipsDescendants = false
     badge.ZIndex = 15
     badge.Parent = parent
-
-    local badgeCorner = Instance.new("UICorner")
-    badgeCorner.CornerRadius = UDim.new(0, 8)
-    badgeCorner.Parent = badge
-
-    local badgeGrad = Instance.new("UIGradient")
-    badgeGrad.Rotation = 90
-    badgeGrad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 44, 50)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 16, 18)),
-    })
-    badgeGrad.Parent = badge
-
-    local badgeStroke = Instance.new("UIStroke")
-    badgeStroke.Thickness = 1.2
-    badgeStroke.Color = currentTheme.C1
-    badgeStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    badgeStroke.Parent = badge
 
     local vecGroup = Instance.new("Frame")
     vecGroup.Name = "VectorSquid"
@@ -718,7 +708,6 @@ local function makeINKOSLogoMark(parent: Instance, size: UDim2, pos: UDim2): Fra
     erCorner.Parent = eyeRight
 
     RegisterAccent(function(theme)
-        badgeStroke.Color = theme.C1
         eyeLeft.BackgroundColor3 = theme.C1
         eyeRight.BackgroundColor3 = theme.C1
     end)
@@ -728,7 +717,7 @@ local function makeINKOSLogoMark(parent: Instance, size: UDim2, pos: UDim2): Fra
     logoImg.Name = "INKOSPngLogo"
     logoImg.AnchorPoint = Vector2.new(0.5, 0.5)
     logoImg.Position = UDim2.new(0.5, 0, 0.5, 0)
-    logoImg.Size = UDim2.new(0.84, 0, 0.84, 0)
+    logoImg.Size = UDim2.new(1, 0, 1, 0)
     logoImg.BackgroundTransparency = 1
     logoImg.ScaleType = Enum.ScaleType.Fit
     pcall(function()
@@ -751,7 +740,7 @@ local function makeINKOSLogoMark(parent: Instance, size: UDim2, pos: UDim2): Fra
     return badge
 end
 
-makeINKOSLogoMark(headerBar, UDim2.fromOffset(30, 30), UDim2.new(0, 11, 0.5, 0))
+makeINKOSLogoMark(headerBar, UDim2.fromOffset(28, 28), UDim2.new(0, 12, 0.5, 0))
 
 -- Right-aligned header controls (Search, FPS, Ping, Scale -, %, +, Minimize, Close)
 local headerRight = Instance.new("Frame")
@@ -921,8 +910,9 @@ mainMaid:GiveTask(scaleDownBtn.MouseButton1Click:Connect(function()
     UI:SetStatus(string.format("UI Scale: %d%%", math.floor(userScaleMultiplier * 100 + 0.5)))
 end))
 mainMaid:GiveTask(scaleResetBtn.MouseButton1Click:Connect(function()
-    UI:SetScale(1.0)
-    UI:SetStatus("UI Scale reset to 100%")
+    local rec = computeRecommendedScale(getViewportSize())
+    UI:SetScale(rec)
+    UI:SetStatus(string.format("UI Scale auto-fit: %d%%", math.floor(rec * 100 + 0.5)))
 end))
 mainMaid:GiveTask(scaleUpBtn.MouseButton1Click:Connect(function()
     UI:SetScale(userScaleMultiplier + 0.10)
